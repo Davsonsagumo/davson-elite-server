@@ -18,14 +18,14 @@ export default {
 
         if (!message || message.length > 2000) {
           return Response.json(
-            { error: "Message is required (max 2000 characters)." },
+            { error: "Tuma ujumbe wenye herufi zisizozidi 2000." },
             { status: 400 }
           );
         }
 
         if (!env.AI) {
           return Response.json(
-            { error: "AI service is not configured yet." },
+            { error: "AI haijaunganishwa bado." },
             { status: 503 }
           );
         }
@@ -36,7 +36,7 @@ export default {
             messages: [
               {
                 role: "system",
-                content: "You are DAVSON ELITE AI, the official assistant of DAVSON ELITE SERVER. Answer in Kiswahili or English according to the user's language. Help with technology, VPN, VPS, eSIM and general knowledge. Be accurate, polite and concise. Never invent news or prices."
+                content: "You are DAVSON ELITE AI, the official assistant of DAVSON ELITE SERVER. Answer in Kiswahili or English according to the user's language. Help with technology, VPN, VPS, eSIM, news and general knowledge. Be accurate, polite and concise. Never invent news or prices."
               },
               {
                 role: "user",
@@ -52,14 +52,12 @@ export default {
         });
       } catch (error) {
         return Response.json(
-          { error: "AI service is temporarily unavailable." },
+          { error: "Huduma ya AI haipatikani kwa sasa." },
           { status: 500 }
         );
       }
     }
 
-    return new Response("DAVSON ELITE AI API", {
-      headers: { "Content-Type": "text/plain" }
-    });
+    return env.ASSETS.fetch(request);
   }
 };
