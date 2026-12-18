@@ -11,6 +11,12 @@
     "run_worker_first": ["/api/*"]
   },
   "ai": {
-    "binding": "AI"
+  "binding": "AI"
+},
+"d1_databases": [
+  {
+    "binding": "DB",
+    "database_name": "davson-elite-content",
+    "database_id": "c96bfa12-83c8-4bbc-8977-b03c23e86785"
   }
-}
+]
