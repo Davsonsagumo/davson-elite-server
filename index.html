@@ -403,5 +403,120 @@ footer a {
   <p>© 2026 DAVSON ELITE SERVER. All rights reserved.</p>
 </footer>
 
-</body>
+<style>
+#davson-ai-button {
+  position:fixed; right:18px; bottom:20px; z-index:9999;
+  background:#f5c542; color:#07111f; border:0;
+  border-radius:30px; padding:15px 20px;
+  font-weight:bold; font-size:15px; cursor:pointer;
+  box-shadow:0 4px 18px #0008;
+}
+#davson-ai-box {
+  display:none; position:fixed; right:15px; bottom:85px;
+  width:min(360px,calc(100vw - 30px)); height:460px;
+  max-height:70vh; background:#07111f; color:white;
+  border:1px solid #f5c542; border-radius:16px;
+  z-index:9999; overflow:hidden; flex-direction:column;
+  box-shadow:0 8px 30px #0009;
+}
+#davson-ai-head {
+  background:#064e3b; padding:14px; color:#f5c542;
+  font-weight:bold; display:flex; justify-content:space-between;
+}
+#davson-ai-messages {
+  flex:1; overflow-y:auto; padding:12px;
+}
+.davson-msg {
+  padding:10px 12px; border-radius:12px;
+  margin:8px 0; max-width:90%; white-space:pre-wrap;
+  overflow-wrap:anywhere; font-size:14px;
+}
+.davson-bot {background:#122239; margin-right:auto}
+.davson-user {background:#f5c542; color:#07111f; margin-left:auto}
+#davson-ai-form {display:flex; padding:10px; gap:7px}
+#davson-ai-input {
+  flex:1; min-width:0; padding:12px; border-radius:9px;
+  border:1px solid #52647a; background:#122239; color:white;
+}
+#davson-ai-send {
+  background:#f5c542; border:0; border-radius:9px;
+  padding:0 15px; font-weight:bold;
+}
+</style>
+
+<button id="davson-ai-button" type="button"
+ onclick="davsonToggleAI()">👑 DAVSON AI</button>
+
+<div id="davson-ai-box">
+  <div id="davson-ai-head">
+    <span>👑 DAVSON ELITE AI</span>
+    <button onclick="davsonToggleAI()"
+      style="background:none;border:0;color:white;font-size:22px">×</button>
+  </div>
+  <div id="davson-ai-messages">
+    <div class="davson-msg davson-bot">
+      Karibu DAVSON ELITE AI! 👑
+      Niulize swali lolote kwa Kiswahili au English.
+    </div>
+  </div>
+  <form id="davson-ai-form">
+    <input id="davson-ai-input" placeholder="Andika ujumbe..." required>
+    <button id="davson-ai-send" type="submit">TUMA</button>
+  </form>
+</div>
+
+<script>
+function davsonToggleAI() {
+  const box = document.getElementById("davson-ai-box");
+  box.style.display = box.style.display === "flex" ? "none" : "flex";
+}
+
+const davsonForm = document.getElementById("davson-ai-form");
+const davsonInput = document.getElementById("davson-ai-input");
+const davsonMessages = document.getElementById("davson-ai-messages");
+const davsonSend = document.getElementById("davson-ai-send");
+
+function davsonAddMessage(text, type) {
+  const item = document.createElement("div");
+  item.className = "davson-msg " + type;
+  item.textContent = text;
+  davsonMessages.appendChild(item);
+  davsonMessages.scrollTop = davsonMessages.scrollHeight;
+}
+
+davsonForm.addEventListener("submit", async function(event) {
+  event.preventDefault();
+  const message = davsonInput.value.trim();
+  if (!message) return;
+
+  davsonAddMessage(message, "davson-user");
+  davsonInput.value = "";
+  davsonSend.disabled = true;
+  davsonSend.textContent = "...";
+
+  const loading = document.createElement("div");
+  loading.className = "davson-msg davson-bot";
+  loading.textContent = "DAVSON AI inajibu...";
+  davsonMessages.appendChild(loading);
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message})
+    });
+
+    const data = await response.json();
+    loading.textContent = data.reply || data.error || "Samahani, jaribu tena.";
+  } catch (error) {
+    loading.textContent = "Imeshindikana kuunganishwa. Jaribu tena.";
+  } finally {
+    davsonSend.disabled = false;
+    davsonSend.textContent = "TUMA";
+    davsonMessages.scrollTop = davsonMessages.scrollHeight;
+  }
+});
+</script>
+
+</body> 
 </html>
