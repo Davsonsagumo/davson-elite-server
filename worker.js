@@ -474,9 +474,10 @@ export default {
             message:"Makala imehifadhiwa kama draft.",
             id:result.meta.last_row_id
           });
-        } catch {
-          return json({error:"Imeshindikana kuhifadhi makala."},500);
-        }
+              } catch (error) {
+        console.error("ADMIN_LOGIN_EXCEPTION:", error);
+        return json({error:"Login imeshindikana. Hakiki database na secrets."},500);
+      }
       }
 
       return json({error:"Method haijaruhusiwa."},405);
