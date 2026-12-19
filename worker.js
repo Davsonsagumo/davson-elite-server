@@ -5,16 +5,12 @@ const PBKDF2_ITERATIONS = 150000;
 function json(data, status = 200, extra = {}) {
   return Response.json(data, {
     status,
-    headers: {
-      "Cache-Control": "no-store",
-      ...extra
-    }
+    headers: { "Cache-Control": "no-store", ...extra }
   });
 }
 
 function randomToken() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return base64url(bytes);
+  return base64url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 function base64url(bytes) {
@@ -30,30 +26,16 @@ function fromBase64url(value) {
 }
 
 async function sha256(value) {
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(value)
-  );
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return base64url(new Uint8Array(hash));
 }
 
 async function passwordHash(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"]
-  );
-
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({
-    name: "PBKDF2",
-    salt,
-    iterations: PBKDF2_ITERATIONS,
-    hash: "SHA-256"
+    name: "PBKDF2", salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256"
   }, key, 256);
-
   return `pbkdf2$${PBKDF2_ITERATIONS}$${base64url(salt)}$${base64url(new Uint8Array(bits))}`;
 }
 
@@ -61,22 +43,11 @@ async function verifyPassword(password, stored) {
   try {
     const [algorithm, iterations, saltText, hashText] = stored.split("$");
     if (algorithm !== "pbkdf2") return false;
-
-    const key = await crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(password),
-      "PBKDF2",
-      false,
-      ["deriveBits"]
-    );
-
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
     const bits = await crypto.subtle.deriveBits({
-      name: "PBKDF2",
-      salt: fromBase64url(saltText),
-      iterations: Number(iterations),
-      hash: "SHA-256"
+      name: "PBKDF2", salt: fromBase64url(saltText),
+      iterations: Number(iterations), hash: "SHA-256"
     }, key, 256);
-
     return base64url(new Uint8Array(bits)) === hashText;
   } catch {
     return false;
@@ -85,9 +56,7 @@ async function verifyPassword(password, stored) {
 
 function getCookie(request, name) {
   const cookie = request.headers.get("Cookie") || "";
-  const item = cookie.split(";").map(v => v.trim())
-    .find(v => v.startsWith(name + "="));
-
+  const item = cookie.split(";").map(v => v.trim()).find(v => v.startsWith(name + "="));
   return item ? item.substring(name.length + 1) : null;
 }
 
@@ -99,18 +68,93 @@ function isSameOrigin(request, url) {
 async function authenticate(request, env) {
   const token = getCookie(request, "davson_admin_session");
   if (!token || !env.DB) return null;
-
   const tokenHash = await sha256(token);
-
-  const session = await env.DB.prepare(`
-    SELECT admin_id
-    FROM admin_sessions
-    WHERE token_hash = ?
-      AND expires_at > ?
-    LIMIT 1
+  return await env.DB.prepare(`
+    SELECT admin_id FROM admin_sessions
+    WHERE token_hash = ? AND expires_at > ? LIMIT 1
   `).bind(tokenHash, new Date().toISOString()).first();
+}
 
-  return session || null;
+function tanzaniaDate() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Dar_es_Salaam",
+    year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(new Date());
+}
+
+async function generateDailyArticle(env) {
+  if (!env.DB || !env.AI) throw new Error("D1 au AI haijaunganishwa.");
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS ai_article_runs (
+      run_date TEXT PRIMARY KEY,
+      article_id INTEGER,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  const today = tanzaniaDate();
+  const previous = await env.DB.prepare(
+    "SELECT run_date FROM ai_article_runs WHERE run_date = ? LIMIT 1"
+  ).bind(today).first();
+
+  if (previous) return;
+
+  const topics = [
+    "Vidokezo vya VPN na matumizi salama ya intaneti",
+    "eSIM: matumizi, faida na mambo ya kuzingatia",
+    "Teknolojia ya simu za Android na usalama",
+    "Mitandao ya 4G na 5G",
+    "APN na matatizo ya data ya simu",
+    "Usalama wa WhatsApp na akaunti za mtandaoni",
+    "VPS na cloud computing",
+    "Akili bandia (AI) katika maisha ya kila siku",
+    "Namna ya kupunguza matumizi ya data",
+    "Kutatua matatizo ya muunganisho wa intaneti"
+  ];
+
+  const dayNumber = Math.floor(Date.now() / 86400000);
+  const topic = topics[dayNumber % topics.length];
+
+  const prompt = `Andika makala mpya kwa tovuti ya DAVSON ELITE SERVER.
+Mada: ${topic}
+Lugha: Kiswahili rahisi na fasaha.
+Iwe na kichwa, muhtasari na maudhui yenye utangulizi, vichwa vidogo na hitimisho.
+Usibuni habari, bei au madai yasiyothibitishwa.
+Usitumie HTML wala code fences.
+Jibu JSON halali pekee yenye keys title, summary, content.
+Makala iwe na manufaa na takribani maneno 450 hadi 700.`;
+
+  const result = await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", {
+    messages: [
+      { role: "system", content: "Wewe ni mwandishi wa teknolojia wa DAVSON ELITE SERVER. Rudisha JSON halali pekee." },
+      { role: "user", content: prompt }
+    ]
+  });
+
+  let raw = String(result.response || "").trim();
+  raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const first = raw.indexOf("{");
+  const last = raw.lastIndexOf("}");
+  if (first < 0 || last <= first) throw new Error("Jibu la AI halisomeki.");
+
+  const article = JSON.parse(raw.slice(first, last + 1));
+  const title = String(article.title || "").trim().slice(0, 250);
+  const summary = String(article.summary || "").trim().slice(0, 1000);
+  const content = String(article.content || "").trim();
+  if (!title || !content) throw new Error("Makala haijakamilika.");
+
+  const inserted = await env.DB.prepare(`
+    INSERT INTO articles
+    (title, slug, summary, content, language, status, reviewed)
+    VALUES (?, ?, ?, ?, 'sw', 'draft', 0)
+  `).bind(title, crypto.randomUUID(), summary, content).run();
+
+  await env.DB.prepare(`
+    INSERT INTO ai_article_runs (run_date, article_id) VALUES (?, ?)
+  `).bind(today, inserted.meta?.last_row_id || null).run();
+
+  console.log("Makala ya AI imehifadhiwa kama draft:", today);
 }
 
 const adminHTML = `<!DOCTYPE html>
@@ -134,7 +178,6 @@ button.secondary{background:#31545b;color:white}
 button.danger{background:#9e3434;color:white}
 small,.muted{color:#b8c8c8}
 .article{border-bottom:1px solid #527078;padding:13px 0}
-#message{margin:12px 0;color:#f2c14e}
 .hidden{display:none}
 </style>
 </head>
@@ -320,7 +363,8 @@ export default {
         status: "online",
         name: "DAVSON ELITE AI",
         database: Boolean(env.DB),
-        version: "3.0"
+        ai: Boolean(env.AI),
+        version: "3.1"
       });
     }
 
@@ -333,8 +377,7 @@ export default {
       });
     }
 
-    if (path.startsWith("/api/admin/") ||
-        path === "/api/articles") {
+    if (path.startsWith("/api/admin/") || path === "/api/articles") {
       if (!env.DB) return json({error:"Database haijaunganishwa."},503);
     }
 
@@ -352,8 +395,7 @@ export default {
           return json({error:"Admin secrets hazijawekwa."},503);
         }
 
-        if (username !== env.ADMIN_USERNAME ||
-            password !== env.ADMIN_PASSWORD) {
+        if (username !== env.ADMIN_USERNAME || password !== env.ADMIN_PASSWORD) {
           return json({error:"Username au password si sahihi."},401);
         }
 
@@ -398,6 +440,7 @@ export default {
             "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=43200"
         });
       } catch (error) {
+        console.error("ADMIN_LOGIN_EXCEPTION:", error);
         return json({error:"Login imeshindikana. Hakiki database na secrets."},500);
       }
     }
@@ -437,7 +480,8 @@ export default {
           `).all();
 
           return json({success:true, articles:result.results});
-        } catch {
+        } catch (error) {
+          console.error("ARTICLES_READ_EXCEPTION:", error);
           return json({error:"Imeshindikana kusoma makala."},500);
         }
       }
@@ -474,10 +518,10 @@ export default {
             message:"Makala imehifadhiwa kama draft.",
             id:result.meta.last_row_id
           });
-              } catch (error) {
-        console.error("ADMIN_LOGIN_EXCEPTION:", error);
-        return json({error:"Login imeshindikana. Hakiki database na secrets."},500);
-      }
+        } catch (error) {
+          console.error("ARTICLES_SAVE_EXCEPTION:", error);
+          return json({error:"Imeshindikana kuhifadhi makala."},500);
+        }
       }
 
       return json({error:"Method haijaruhusiwa."},405);
@@ -511,11 +555,20 @@ export default {
           success:true,
           reply:result.response || "Samahani, jaribu tena."
         });
-      } catch {
+      } catch (error) {
+        console.error("CHAT_EXCEPTION:", error);
         return json({error:"Huduma ya AI haipatikani kwa sasa."},500);
       }
     }
 
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(
+      generateDailyArticle(env).catch(error => {
+        console.error("DAILY_AI_ARTICLE_FAILED:", error);
+      })
+    );
   }
 };
